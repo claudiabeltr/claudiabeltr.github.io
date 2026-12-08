@@ -1,0 +1,1550 @@
+/*
+Theme Name: Pixel Desktop
+Description: Portfolio con estética de escritorio retro (Windows 9x en pixel art). 
+Cada proyecto es un icono del escritorio; las apps tienen una demo ejecutable.
+Author: Claudia Beltrán
+*/
+
+/* ==========================================================================
+   ÍNDICE
+   ==========================================================================
+    1. VARIABLES
+    2. FUENTES
+    3. BASE (body y escritorio)
+    4. ICONOS DEL ESCRITORIO
+    5. SELECCIÓN CON RECTÁNGULO
+    6. VENTANAS
+    7. DIÁLOGOS (avisos y errores)
+    8. BARRA DE TAREAS
+    9. MENÚ INICIO
+   10. MENÚ CONTEXTUAL (clic derecho)
+   11. MASCOTA
+   12. IDIOMA
+   13. APP: POST-ITS
+   14. APP: TIMER
+   15. APP: MOON PHASES
+   16. EFECTO GLITCH
+   17. PANTALLA DE CARGA
+
+   CAPAS (z-index), de más arriba a más abajo:
+     20000  .boot (pantalla de carga)
+     10000  .start-menu y .context-menu
+      9999  .taskbar
+      9500  .glitch-overlay
+      9400  .select-box
+      9000  .mascot
+        10+ ventanas y apps (el JS les sube el z-index al pulsarlas)
+   ========================================================================== */
+
+
+/* ==========================================================================
+   ==== 1. VARIABLES ====
+   Colores, tipografía y medidas que se reutilizan en todo el archivo.
+   Para cambiar la paleta del escritorio, se cambia aquí y no en cada regla.
+   ========================================================================== */
+
+:root {
+    /* Colores del escritorio (estilo Windows 9x) */
+    --desk: #3a6ea5;
+    /* fondo del escritorio */
+    --face: #c0c0c0;
+    /* gris de ventanas, botones y menús */
+    --light: #ffffff;
+    /* borde claro del relieve */
+    --shadow: #808080;
+    /* sin uso por ahora */
+    --dark: #404040;
+    /* borde oscuro del relieve */
+    --title-a: #0a246a;
+    /* azul oscuro: barras de título y selección */
+    --title-b: #a6caf0;
+    /* azul claro: final del degradado de las barras */
+
+    /* Tipografía del sistema */
+    --font: Tahoma, "MS Sans Serif", Verdana, sans-serif;
+
+    /* Post-its */
+    --gutter: 26px;
+    /* hueco a la izquierda para el selector de color */
+    --icon-color: rgba(0, 0, 0, 0.5);
+    /* botones + y x */
+    --icon-color-hover: rgba(0, 0, 0, 0.85);
+    --tile-cols: 5;
+    /* columnas del tileset (5 colores) */
+    --tile-rows: 1;
+    /* filas del tileset */
+
+    --mine-img: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/mine.png');
+    /* asset de para la mina */
+}
+
+
+/* ==========================================================================
+   ==== 2. FUENTES ====
+   Fuente pixel de la app de la luna, cargada desde el propio tema.
+   ========================================================================== */
+
+@font-face {
+    font-family: 'Pixelify Sans';
+    src: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/fonts/PixelifySans-VariableFont_wght.ttf') format('truetype');
+    font-weight: 400 700;
+}
+
+
+/* ==========================================================================
+   ==== 3. BASE ====
+   Página y contenedor del escritorio. Todas las ventanas y apps se añaden
+   dentro de .desktop.
+   ========================================================================== */
+
+body {
+    margin: 0;
+    background-color: var(--desk);
+    background-image: url(https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/background.png);
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    image-rendering: pixelated;
+}
+
+/* Para pantallas pequeñas: */
+@media (max-width: 1000px) {
+    body {
+        background-size: cover;
+        background-position: center bottom;
+    }
+}
+
+.desktop {
+    position: relative;
+    min-height: 100vh;
+    padding: 16px 16px 48px;
+    /* abajo 48px: la barra de tareas mide 32px, más margen */
+}
+
+
+/* ==========================================================================
+   ==== 4. ICONOS DEL ESCRITORIO ====
+   Un icono por proyecto (se generan desde WordPress). Al pulsar uno se
+   queda "seleccionado" con el azul de Windows.
+   ========================================================================== */
+
+.icon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 80px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    margin-bottom: 20px;
+    /* separación entre iconos */
+}
+
+.icon-img {
+    width: 64px;
+    height: 64px;
+    overflow: hidden;
+    display: block;
+}
+
+.icon-img img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    /* píxeles nítidos, sin suavizado */
+}
+
+.icon-label {
+    color: #fff;
+    font: 12px var(--font);
+    text-shadow: 1px 1px 0 #000;
+}
+
+/* -- Icono seleccionado -- */
+.icon.selected .icon-label {
+    background: var(--title-a);
+    outline: 1px dotted #fff;
+    text-shadow: none;
+}
+
+.icon.selected .icon-img {
+    filter: brightness(0.7) sepia(1) hue-rotate(190deg) saturate(3);
+}
+
+
+/* ==========================================================================
+   ==== 5. SELECCIÓN CON RECTÁNGULO ====
+   Cuadro azul que aparece al mantener el clic en el fondo y arrastrar.
+   Los iconos que toca quedan seleccionados.
+   ========================================================================== */
+
+.select-box {
+    position: fixed;
+    z-index: 9400;
+    pointer-events: none;
+    /* no estorba a los clics */
+    background: rgba(10, 36, 106, 0.35);
+    border: 1px solid #a6caf0;
+}
+
+body.rubbing {
+    user-select: none;
+    /* evita seleccionar texto mientras se arrastra */
+}
+
+
+/* ==========================================================================
+   ==== 6. VENTANAS ====
+   Ventana genérica de Windows 9x: barra de título con degradado, botón de
+   cerrar y cuerpo hundido. Se usa para la descripción de cada proyecto.
+   El borde en relieve se hace con border-color de 4 valores:
+   (arriba, derecha, abajo, izquierda) = claro, oscuro, oscuro, claro.
+   ========================================================================== */
+
+.window {
+    position: absolute;
+    top: 80px;
+    left: 140px;
+    width: 320px;
+    background: var(--face);
+    padding: 2px;
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    box-shadow: 1px 1px 0 #000;
+    font-family: var(--font);
+    font-size: 12px;
+}
+
+.window[hidden] {
+    display: none;
+}
+
+.window-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 3px 4px;
+    color: #fff;
+    font-weight: bold;
+    background: linear-gradient(90deg, var(--title-a), var(--title-b));
+    cursor: grab;
+    touch-action: none;
+    /* en móvil, arrastrar no desplaza la página */
+    user-select: none;
+}
+
+.window-close {
+    width: 18px;
+    height: 16px;
+    padding: 0;
+    font: bold 11px/1 var(--font);
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.window-close:active {
+    /* relieve invertido: el botón se ve hundido al pulsarlo */
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+.window-body {
+    margin-top: 2px;
+    padding: 8px;
+    background: #fff;
+    color: #000;
+    border: 2px solid;
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+    /* hundido */
+}
+
+/* ==========================================================================
+   ==== 7. BUSCAMINAS ====
+   !!!!!!!!!!!
+   ========================================================================== */
+
+.quick-btn {
+    width: 28px;
+    height: 24px;
+    margin-left: 4px;
+    padding: 0;
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.quick-btn:active {
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+.quick-icon,
+.mines-face {
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin: auto;
+    background: var(--mine-img) center / contain no-repeat;
+    image-rendering: pixelated;
+}
+
+.mines-window {
+    width: 236px;
+}
+
+.mines-body {
+    background: var(--face);
+}
+
+.mines-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font: 12px var(--font);
+    color: #000;
+}
+
+.mines-grid {
+    display: grid;
+}
+
+.mines-cell {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    font: bold 14px/1 var(--font);
+    background: var(--face);
+    border: 3px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.mines-cell.open {
+    border: 1px solid var(--shadow);
+    cursor: default;
+}
+
+.mines-cell.n1 {
+    color: #0000ff;
+}
+
+.mines-cell.n2 {
+    color: #008000;
+}
+
+.mines-cell.n3 {
+    color: #ff0000;
+}
+
+.mines-cell.n4 {
+    color: #000080;
+}
+
+.mines-cell.n5 {
+    color: #800000;
+}
+
+.mines-cell.n6 {
+    color: #008080;
+}
+
+.mines-cell.n7 {
+    color: #000;
+}
+
+.mines-cell.n8 {
+    color: #808080;
+}
+
+.mines-cell.mine {
+    background: var(--mine-img) center / 16px no-repeat var(--face);
+    image-rendering: pixelated;
+    color: #000;
+}
+
+.mines-cell.boom {
+    background-color: #ff0000;
+}
+
+
+/* ==========================================================================
+   ==== 8. DIÁLOGOS ====
+   Avisos y errores (confirmar eliminación, ventanas de error del glitch).
+   Reutilizan el estilo de .window; deben ir DESPUÉS de .window para que
+   su width (300px) tenga prioridad sobre el de la ventana normal (320px).
+   ========================================================================== */
+
+.error-window {
+    width: 300px;
+}
+
+.dialog-text {
+    margin: 0;
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.win-btn {
+    min-width: 70px;
+    padding: 4px 10px;
+    font: 12px var(--font);
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.win-btn:active {
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+
+/* ==========================================================================
+   ==== 9. BARRA DE TAREAS ====
+   Barra inferior: botón Inicio, un botón por cada app abierta, botón de
+   idioma y reloj.
+   ========================================================================== */
+
+.taskbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 4px;
+    box-sizing: border-box;
+    background: var(--face);
+    border-top: 2px solid var(--light);
+    font-family: var(--font);
+    font-size: 12px;
+    z-index: 9999;
+}
+
+/* -- Botón Inicio -- */
+.start-btn {
+    height: 24px;
+    padding: 0 10px;
+    font: bold 12px var(--font);
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.start-btn.active {
+    /* hundido mientras el menú Inicio está abierto */
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+/* -- Botones de las apps abiertas -- */
+.task-area {
+    flex: 1;
+    /* ocupa todo el espacio libre de la barra */
+    display: flex;
+    gap: 4px;
+    margin: 0 6px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.task-btn {
+    max-width: 160px;
+    min-width: 0;
+    height: 24px;
+    padding: 0 10px;
+    font: 12px var(--font);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* recorta con "…" si el nombre es largo */
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.task-btn.active {
+    /* la ventana que está al frente */
+    font-weight: bold;
+    background: #d8d8d8;
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+/* -- Botón de idioma (globo + ES/EN) -- */
+.lang-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    margin-right: 6px;
+    font: bold 11px var(--font);
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    cursor: pointer;
+}
+
+.lang-btn:active {
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+}
+
+.lang-icon {
+    width: 16px;
+    height: 16px;
+    background: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/earthicon.png') center / contain no-repeat;
+    image-rendering: pixelated;
+}
+
+/* -- Reloj -- */
+.tray {
+    padding: 3px 8px;
+    border: 2px solid;
+    border-color: var(--dark) var(--light) var(--light) var(--dark);
+    /* hundido */
+}
+
+
+/* ==========================================================================
+   ==== 10. MENÚ INICIO ====
+   Menú que se despliega desde el botón Inicio: banda lateral con el nombre,
+   "Sobre mí" (con submenú) y los enlaces a CV, LinkedIn y GitHub.
+   ========================================================================== */
+
+.start-menu {
+    position: fixed;
+    left: 2px;
+    bottom: 32px;
+    /* justo encima de la barra de tareas */
+    z-index: 10000;
+    display: flex;
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    box-shadow: 1px 1px 0 #000;
+    font: 13px var(--font);
+}
+
+.start-menu[hidden] {
+    display: none;
+}
+
+/* -- Banda azul lateral con el nombre (texto vertical, de abajo arriba) -- */
+.start-side {
+    width: 28px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 8px 0;
+    background: linear-gradient(0deg, var(--title-a), var(--title-b));
+}
+
+.start-side span {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    color: #fff;
+    font: bold 18px var(--font);
+    letter-spacing: 1px;
+}
+
+/* -- Lista de entradas -- */
+.start-list {
+    list-style: none;
+    margin: 0;
+    padding: 2px;
+    min-width: 200px;
+}
+
+.start-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 6px;
+    color: #000;
+    text-decoration: none;
+}
+
+.start-item:hover {
+    background: var(--title-a);
+    color: #fff;
+}
+
+.start-item.no-icon {
+    /* alinea el texto con las entradas que sí tienen icono:
+       6px de relleno + 32px de icono + 10px de separación */
+    padding-left: 48px;
+}
+
+/* -- Iconos de las entradas (32x32) -- */
+.menu-icon {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    background-position: center;
+    background-size: contain;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+}
+
+.icon-cv {
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/folder.png');
+}
+
+.icon-linkedin {
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/pixellinkedin.png');
+}
+
+.icon-github {
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/pixelgithub.png');
+}
+
+/* -- Submenú "Sobre mí" (aparece a la derecha al pasar el ratón o al
+      enfocar con teclado/toque) -- */
+.has-sub {
+    position: relative;
+}
+
+.start-arrow {
+    margin-left: auto;
+    font-size: 9px;
+}
+
+.start-sub {
+    display: none;
+    position: absolute;
+    left: 100%;
+    top: 0;
+    width: 240px;
+    padding: 10px;
+    box-sizing: border-box;
+    background: var(--face);
+    color: #000;
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    box-shadow: 1px 1px 0 #000;
+    font: 12px var(--font);
+}
+
+.start-sub p {
+    margin: 6px 0 0;
+    line-height: 1.4;
+}
+
+.has-sub:hover .start-sub,
+.has-sub:focus-within .start-sub {
+    display: block;
+}
+
+.has-sub:hover>.start-item,
+.has-sub:focus-within>.start-item {
+    background: var(--title-a);
+    color: #fff;
+}
+
+
+/* ==========================================================================
+   ==== 11. MENÚ CONTEXTUAL ====
+   Menú del clic derecho sobre un icono: Abrir, Ejecutar como administrador
+   y Eliminar. Sustituye al menú del navegador.
+   ========================================================================== */
+
+.context-menu {
+    position: fixed;
+    z-index: 10000;
+    margin: 0;
+    padding: 2px;
+    list-style: none;
+    min-width: 190px;
+    background: var(--face);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    box-shadow: 1px 1px 0 #000;
+    font: 12px var(--font);
+}
+
+.context-menu[hidden] {
+    display: none;
+}
+
+.context-menu li {
+    padding: 4px 20px;
+    cursor: default;
+}
+
+.context-menu li:hover {
+    background: var(--title-a);
+    color: #fff;
+}
+
+
+/* ==========================================================================
+   ==== 11. MASCOTA ====
+   Perrita en ASCII (abajo a la derecha) con un globo de texto que da la
+   pista de ejecutar las apps como administrador. El dibujo y el parpadeo
+   los controla el JS.
+   ========================================================================== */
+
+.mascot {
+    position: fixed;
+    right: 24px;
+    bottom: 40px;
+    /* por encima de la barra de tareas (32px) */
+    z-index: 9000;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.mascot-sprite {
+    margin: 0;
+    font: 9px/1 "Courier New", monospace;
+    /* tamaño del dibujo ASCII */
+    color: #000;
+    cursor: pointer;
+    user-select: none;
+}
+
+.mascot-bubble {
+    max-width: 200px;
+    padding: 8px;
+    background: #ffffe1;
+    /* amarillo de las ayudas de Windows */
+    color: #000;
+    font: 12px var(--font);
+    border: 2px solid;
+    border-color: var(--light) var(--dark) var(--dark) var(--light);
+    box-shadow: 1px 1px 0 #000;
+}
+
+.mascot-bubble[hidden] {
+    display: none;
+}
+
+
+/* ==========================================================================
+   ==== 13. IDIOMA ====
+   Muestra solo el bloque del idioma activo en el contenido de los proyectos
+   (el texto escrito en WordPress dentro de .lang-es y .lang-en).
+   El JS pone data-lang="es" o "en" en la etiqueta <html>.
+   ========================================================================== */
+
+html[data-lang="es"] .lang-en {
+    display: none;
+}
+
+html[data-lang="en"] .lang-es {
+    display: none;
+}
+
+
+/* ==========================================================================
+   ==== 14. APP: POST-ITS ====
+   Demo de la app tidy-desktop (notas adhesivas), con toda su funcionalidad:
+   escribir, cambiar de color, crear más notas y cerrarlas.
+   El aspecto sale de un tileset (assets/postit-tileset.png): una fila con
+   5 cuadros, uno por color. El JS elige el cuadro con background-position.
+   ========================================================================== */
+
+/* -- Contenedor: tamaño de la "ventana" de cada nota -- */
+.postit-wrap {
+    position: absolute;
+    width: 220px;
+    height: 220px;
+}
+
+/* -- Fondo del post-it y de los puntos de color: el mismo tileset -- */
+.postit,
+.dot {
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/postit-tileset.png');
+    background-size: calc(var(--tile-cols) * 100%) calc(var(--tile-rows) * 100%);
+    image-rendering: pixelated;
+}
+
+.postit {
+    position: relative;
+    width: calc(100% - var(--gutter));
+    height: 100%;
+    margin-left: var(--gutter);
+    /* deja hueco a la izquierda para los puntos */
+    box-shadow: 0 4px 10px rgba(0, 0, 0, .25);
+    display: flex;
+    flex-direction: column;
+}
+
+/* Puente invisible a la izquierda: mantiene el :hover activo mientras el
+   cursor cruza el hueco entre la nota y los puntos de color */
+.postit::before {
+    content: "";
+    position: absolute;
+    left: calc(-1 * var(--gutter));
+    top: 0;
+    width: var(--gutter);
+    height: 100%;
+}
+
+.postit-text {
+    flex: 1;
+    border: none;
+    background: transparent;
+    resize: none;
+    outline: none;
+    padding: 20px;
+    font-size: 14px;
+    color: #3a3a3a;
+    font-family: 'Segoe UI', sans-serif;
+}
+
+/* -- Cabecera: zona para arrastrar la nota y botones + y x -- */
+.postit-header {
+    height: 28px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0 6px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.header-buttons {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.close-btn,
+.add-btn {
+    background: transparent;
+    border: none;
+    outline: none;
+    cursor: pointer;
+    color: var(--icon-color);
+    font-family: inherit;
+    padding: 4px;
+}
+
+.close-btn:hover,
+.add-btn:hover {
+    color: var(--icon-color-hover);
+}
+
+.close-btn {
+    font-size: 11px;
+}
+
+.add-btn {
+    font-size: 14px;
+    line-height: 1;
+}
+
+/* -- Selector de color: 5 puntos a la izquierda, visibles al pasar el ratón -- */
+.color-dots {
+    position: absolute;
+    left: calc(-1 * var(--gutter));
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .16s ease;
+}
+
+.postit:hover .color-dots {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.dot {
+    width: 16px;
+    height: 16px;
+    border: 1px solid rgba(0, 0, 0, .25);
+    cursor: pointer;
+}
+
+.dot:hover {
+    transform: scale(1.15);
+}
+
+
+/* ==========================================================================
+   ==== 15. APP: TIMER ====
+   Demo de la app time4a-timer: cuenta atrás con un dibujo animado.
+   Sprite de 640x384 px: cada fotograma mide 128x128.
+     - idle: primer fotograma, parado
+     - running: ciclo de 8 fotogramas
+     - alarm: 3 fotogramas rápidos al terminar
+   Los botones solo aparecen al pasar el ratón por encima.
+   ========================================================================== */
+
+.timer-wrap {
+    position: absolute;
+    width: 220px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-family: monospace;
+    color: #fff;
+    text-shadow: 1px 1px 0 #000;
+}
+
+.timer-wrap button {
+    background: transparent;
+    border: none;
+    color: inherit;
+    text-shadow: inherit;
+    font: 14px monospace;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+
+.timer-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.timer-display {
+    width: 70px;
+    text-align: center;
+    font-size: 12px;
+}
+
+.timer-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
+/* -- Dibujo animado -- */
+.timer-sprite {
+    width: 128px;
+    height: 128px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+    background-repeat: no-repeat;
+    background-image: var(--skin-image);
+    background-size: 640px 384px;
+    cursor: grab;
+    /* también sirve para arrastrar el timer */
+    touch-action: none;
+    user-select: none;
+}
+
+/* -- Skins: el JS cambia data-skin con las flechas ◀ ▶ -- */
+.timer-sprite[data-skin="0"] {
+    --skin-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/blueberry-breakfast.png');
+}
+
+.timer-sprite[data-skin="1"] {
+    --skin-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/banana-breakfast.png');
+}
+
+.timer-sprite[data-skin="2"] {
+    --skin-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/strawberry-breakfast.png');
+}
+
+/* -- Estados del dibujo -- */
+.timer-sprite.idle {
+    background-position: 0 0;
+}
+
+.timer-sprite.running {
+    animation: timer-run 2.5s infinite;
+}
+
+.timer-sprite.alarm {
+    animation: timer-alarm 0.3s infinite;
+}
+
+@keyframes timer-run {
+    0% {
+        background-position: 0 0;
+        animation-timing-function: steps(1);
+    }
+
+    12.5% {
+        background-position: -128px 0;
+        animation-timing-function: steps(1);
+    }
+
+    25% {
+        background-position: -256px 0;
+        animation-timing-function: steps(1);
+    }
+
+    37.5% {
+        background-position: -384px 0;
+        animation-timing-function: steps(1);
+    }
+
+    50% {
+        background-position: -512px 0;
+        animation-timing-function: steps(1);
+    }
+
+    62.5% {
+        background-position: 0 -128px;
+        animation-timing-function: steps(1);
+    }
+
+    75% {
+        background-position: -128px -128px;
+        animation-timing-function: steps(1);
+    }
+
+    87.5% {
+        background-position: -256px -128px;
+        animation-timing-function: steps(1);
+    }
+
+    100% {
+        background-position: 0 0;
+    }
+}
+
+@keyframes timer-alarm {
+    0% {
+        background-position: 0 -256px;
+        animation-timing-function: steps(1);
+    }
+
+    33.33% {
+        background-position: -128px -256px;
+        animation-timing-function: steps(1);
+    }
+
+    66.66% {
+        background-position: -256px -256px;
+        animation-timing-function: steps(1);
+    }
+
+    100% {
+        background-position: 0 -256px;
+    }
+}
+
+/* -- Controles: ocultos hasta pasar el ratón por el timer -- */
+.timer-skin,
+.timer-minus,
+.timer-plus,
+.timer-play,
+.timer-stop,
+.timer-close {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.timer-wrap:hover .timer-skin,
+.timer-wrap:hover .timer-minus,
+.timer-wrap:hover .timer-plus,
+.timer-wrap:hover .timer-play,
+.timer-wrap:hover .timer-stop,
+.timer-wrap:hover .timer-close {
+    opacity: 1;
+}
+
+
+/* ==========================================================================
+   ==== 16. APP: MOON PHASES ====
+   Demo de la app m00n-phases: muestra la luna de la noche (o un mensaje si
+   es de día). Tamaño original 768x291, reducido al 75% con scale().
+   Si cambias la escala, hay que recolocar .moon-loading (ver más abajo).
+   Posiciones y tamaños internos en porcentaje, como en la app original.
+   ========================================================================== */
+
+.moon-wrap {
+    position: absolute;
+    width: 768px;
+    height: 291px;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    font-family: monospace;
+    color: #000;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transform: scale(0.75);
+    transform-origin: top left;
+}
+
+/* -- Fondo según la hora: de día, imagen simple; de noche, imagen doble
+      (dos fotogramas apilados, se muestra el primero) -- */
+.moon-day {
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/UI-default.png');
+}
+
+.moon-night {
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/UI-night.png');
+    background-size: 100% 200%;
+    background-position: 0 0;
+}
+
+.moon-title {
+    position: absolute;
+    left: 17.5%;
+    top: 2.5%;
+    width: 63.5%;
+    height: 9.5%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 14px 'Pixelify Sans', monospace;
+    color: #4d4983;
+    pointer-events: none;
+}
+
+.moon-night .moon-title {
+    color: #d6d3f0;
+}
+
+.moon-close {
+    position: absolute;
+    right: 2.2%;
+    top: 3%;
+    background: transparent;
+    border: none;
+    color: gray;
+    font: 16px monospace;
+    cursor: pointer;
+    padding: 4px 6px;
+}
+
+/* -- Luna: sprite de 8 fases (640x80); el JS elige la fase -- */
+.moon-sprite {
+    position: absolute;
+    left: 7.5%;
+    top: 25%;
+    width: 80px;
+    height: 80px;
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/moon-phases.png');
+    background-size: 640px 80px;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+}
+
+/* -- Textos: nombre de la fase, fecha y descripción -- */
+.moon-text {
+    position: absolute;
+    left: 27%;
+    top: 31%;
+    width: 34%;
+}
+
+.moon-text p {
+    margin: 4px 0;
+}
+
+.moon-name {
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.moon-date {
+    font-size: 12px;
+}
+
+.moon-desc {
+    font-size: 11px;
+}
+
+/* -- Mensaje de día ("todavía no se puede ver la luna") -- */
+.moon-msg {
+    position: absolute;
+    left: 40%;
+    top: 38%;
+    width: 40%;
+    margin: 0;
+    font-size: 13px;
+}
+
+/* -- Pantalla de carga de la app (luna animada de 4 fotogramas, 150x120).
+      Está colocada para que quede en el centro de .moon-wrap con la escala
+      del 75%: si cambias la escala, recalcula left y top. -- */
+.moon-loading {
+    position: absolute;
+    left: 473px;
+    top: 89px;
+    width: 150px;
+    height: 120px;
+    background-image: url('https://claudiabeltr.github.io/wp-content/themes/windows-desktop/assets/loading-phases.png');
+    background-size: 600px 120px;
+    image-rendering: pixelated;
+    animation: moon-loading-cycle 1.6s steps(4) infinite;
+}
+
+@keyframes moon-loading-cycle {
+    from {
+        background-position: 0 0;
+    }
+
+    to {
+        background-position: -600px 0;
+    }
+}
+
+
+/* ==========================================================================
+   ==== 17. EFECTO GLITCH ====
+   "Hackeo" de broma al eliminar un icono (dura 20 segundos, se corta con Esc):
+     - la capa .glitch-overlay cambia el color de toda la pantalla a saltos
+     - las franjas .glitch-band son bloques de color corrupto (las coloca el JS)
+     - el escritorio tiembla y los textos/iconos se desdoblan en rojo y cian
+   Se respeta "reducir movimiento" del sistema (ver el final de este bloque).
+   ========================================================================== */
+
+/* -- Capa de color: cubre toda la pantalla sin bloquear los clics -- */
+.glitch-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    pointer-events: none;
+    overflow: hidden;
+    backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    animation: glitch-hue 2.4s step-end infinite;
+    /* step-end: salta, no se desliza */
+}
+
+@keyframes glitch-hue {
+    0% {
+        backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    }
+
+    17% {
+        backdrop-filter: hue-rotate(75deg) saturate(2.4);
+    }
+
+    34% {
+        backdrop-filter: hue-rotate(160deg) saturate(1.8);
+    }
+
+    51% {
+        backdrop-filter: hue-rotate(250deg) saturate(2.6);
+    }
+
+    68% {
+        backdrop-filter: hue-rotate(40deg) saturate(1.8);
+    }
+
+    85% {
+        backdrop-filter: hue-rotate(310deg) saturate(2.4);
+    }
+
+    100% {
+        backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    }
+}
+
+/* -- Franjas de color: posición, tamaño y filtro los pone el JS -- */
+.glitch-band {
+    position: absolute;
+}
+
+/* -- Doble imagen roja y cian en textos e iconos -- */
+.glitching .icon-label,
+.glitching .window-title {
+    text-shadow: 2px 0 rgba(255, 0, 0, .9), -2px 0 rgba(0, 255, 255, .9);
+}
+
+.glitching .icon-img {
+    filter: drop-shadow(2px 0 rgba(255, 0, 0, .9)) drop-shadow(-2px 0 rgba(0, 255, 255, .9));
+}
+
+/* -- Temblor del escritorio, a saltos (steps(1)) -- */
+.glitching .desktop {
+    animation: glitch-shake 0.6s steps(1) infinite;
+}
+
+@keyframes glitch-shake {
+    0% {
+        transform: translate(0, 0);
+    }
+
+    17% {
+        transform: translate(-8px, 0);
+    }
+
+    33% {
+        transform: translate(8px, 8px);
+    }
+
+    50% {
+        transform: translate(-16px, 0);
+    }
+
+    67% {
+        transform: translate(8px, -8px);
+    }
+
+    83% {
+        transform: translate(-8px, 8px);
+    }
+
+    100% {
+        transform: translate(0, 0);
+    }
+}
+
+/* -- Accesibilidad: sin color animado ni temblor si el sistema pide
+      reducir el movimiento -- */
+@media (prefers-reduced-motion: reduce) {
+    .glitch-overlay {
+        display: none;
+    }
+
+    .glitching .desktop {
+        animation: none;
+    }
+}
+
+
+/* ==========================================================================
+   ==== 18. PANTALLA DE CARGA ====
+   Pantalla negra con el nombre y una barra de bloques azules que se llena
+   al entrar en la web. El JS la desvanece (.done) y la elimina. Si el JS
+   fallara, boot-failsafe la oculta sola a los 6 segundos.
+   La barra tiene 21 bloques: cada bloque mide 10px más 2px de separación.
+   ========================================================================== */
+
+.boot {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    color: #fff;
+    font-family: var(--font);
+    animation: boot-failsafe 0.01s 6s forwards;
+}
+
+.boot-title {
+    font: bold 28px var(--font);
+    letter-spacing: 2px;
+    margin-bottom: 28px;
+}
+
+.boot-bar {
+    width: 264px;
+    height: 24px;
+    padding: 3px;
+    box-sizing: border-box;
+    border: 2px solid #b4b4c4;
+    /* borde gris azulado con las esquinas redondeadas */
+    border-radius: 6px;
+    background: #000;
+}
+
+.boot-fill {
+    width: 0;
+    /* el JS la va ampliando de 12 en 12 px */
+    height: 100%;
+    background:
+        repeating-linear-gradient(90deg, transparent 0 10px, #000 10px 12px),
+        /* separación entre bloques */
+        linear-gradient(180deg, #9cc4ff 0%, #3a78e8 40%, #1c4fc4 60%, #4a8cff 100%);
+    /* brillo azul */
+}
+
+.boot-text {
+    margin-top: 14px;
+    font: 12px var(--font);
+    color: #c0c8e0;
+}
+
+.boot.done {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+
+@keyframes boot-failsafe {
+    to {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+/* ==========================================================================
+   ==== MÓVIL Y PANTALLAS TÁCTILES ====
+   Ajustes para pantallas pequeñas y táctiles. Va al final del archivo para que
+   gane a las reglas anteriores. En el ordenador no cambia nada.
+   ========================================================================== */
+
+/* -- Ninguna ventana se sale del ancho de la pantalla -- */
+.window {
+    max-width: calc(100vw - 16px);
+}
+
+/* -- Iconos: sin menú de copiar al mantener pulsado, ni destello al tocar -- */
+.icon {
+    -webkit-touch-callout: none;
+    user-select: none;
+}
+
+button,
+.icon {
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* -- Sin ratón no existe el "pasar por encima": los controles se ven siempre -- */
+@media (hover: none) {
+    .color-dots {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .timer-skin,
+    .timer-minus,
+    .timer-plus,
+    .timer-play,
+    .timer-stop,
+    .timer-close {
+        opacity: 1;
+    }
+}
+
+/* -- Dedos: botones más grandes -- */
+@media (pointer: coarse) {
+    .window-close {
+        width: 28px;
+        height: 24px;
+        font-size: 14px;
+    }
+
+    .close-btn,
+    .add-btn {
+        padding: 8px;
+    }
+
+    .dot {
+        width: 22px;
+        height: 22px;
+    }
+
+    .postit-text {
+        font-size: 16px;
+        /* iOS hace zoom al escribir en campos de menos de 16px */
+    }
+}
+
+/* -- Pantallas estrechas (móviles) -- */
+@media (max-width: 600px) {
+    .window {
+        left: 8px;
+    }
+
+    /* El submenú "Sobre mí" no cabe a la derecha: se despliega dentro del menú */
+    .start-sub {
+        position: static;
+        width: auto;
+        border: none;
+        border-top: 1px solid var(--shadow);
+        box-shadow: none;
+    }
+
+    /* Perrita más pequeña y pegada al borde */
+    .mascot {
+        right: 8px;
+    }
+
+    .mascot-sprite {
+        font-size: 6px;
+    }
+
+    /* La carga de la luna, centrada en la pantalla */
+    .moon-loading {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        margin: -60px 0 0 -75px;
+    }
+}
+
+/* -- Luna "compacta" (la pone el JS cuando se encoge mucho): letra más grande,
+      sin la descripción larga, que no se podría leer -- */
+.moon-wrap.moon-compact .moon-name {
+    font-size: 30px;
+}
+
+.moon-wrap.moon-compact .moon-date {
+    font-size: 22px;
+}
+
+.moon-wrap.moon-compact .moon-desc {
+    display: none;
+}
+
+.moon-wrap.moon-compact .moon-msg {
+    font-size: 22px;
+}
+
+.glitch-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    pointer-events: none;
+    overflow: hidden;
+    -webkit-backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    animation: glitch-hue 2.4s step-end infinite;
+}
+
+@keyframes glitch-hue {
+    0% {
+        -webkit-backdrop-filter: hue-rotate(0deg) saturate(1.8);
+        backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    }
+
+    17% {
+        -webkit-backdrop-filter: hue-rotate(75deg) saturate(2.4);
+        backdrop-filter: hue-rotate(75deg) saturate(2.4);
+    }
+
+    34% {
+        -webkit-backdrop-filter: hue-rotate(160deg) saturate(1.8);
+        backdrop-filter: hue-rotate(160deg) saturate(1.8);
+    }
+
+    51% {
+        -webkit-backdrop-filter: hue-rotate(250deg) saturate(2.6);
+        backdrop-filter: hue-rotate(250deg) saturate(2.6);
+    }
+
+    68% {
+        -webkit-backdrop-filter: hue-rotate(40deg) saturate(1.8);
+        backdrop-filter: hue-rotate(40deg) saturate(1.8);
+    }
+
+    85% {
+        -webkit-backdrop-filter: hue-rotate(310deg) saturate(2.4);
+        backdrop-filter: hue-rotate(310deg) saturate(2.4);
+    }
+
+    100% {
+        -webkit-backdrop-filter: hue-rotate(0deg) saturate(1.8);
+        backdrop-filter: hue-rotate(0deg) saturate(1.8);
+    }
+}
